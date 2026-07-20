@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
-from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 
 from . import __version__
@@ -36,19 +35,12 @@ def update(project_directory: ProjectDirectory = Path.cwd()) -> None:
     """Sincroniza las canciones que aún no estén en la biblioteca local."""
     console = create_console()
     try:
-        with Progress(
-            SpinnerColumn(), TextColumn("[progress.description]{task.description}"), BarColumn(),
-            console=console,
-        ) as progress:
-            task_id = progress.add_task("[cyan]Exportando playlists y comparando biblioteca…[/cyan]", total=None)
+        console.print("[cyan]Exportando playlists y comparando biblioteca…[/cyan]")
 
-            def start_downloads(total: int) -> None:
-                progress.update(task_id, description="[cyan]Descargando canciones…[/cyan]", total=total)
+        def start_downloads(total: int) -> None:
+            console.print(f"[cyan]Descargando {total} canciones en un único lote de spotDL…[/cyan]")
 
-            def advance_download(_result: object) -> None:
-                progress.advance(task_id)
-
-            report = _service(project_directory).update(start_downloads, advance_download)
+        report = _service(project_directory).update(start_downloads)
     except (ConfigError, PlaylistExportError) as error:
         console.print(f"[red]Error:[/red] {error}")
         raise typer.Exit(1) from error

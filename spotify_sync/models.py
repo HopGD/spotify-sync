@@ -17,6 +17,7 @@ class Song:
 
     artist: str
     title: str
+    spotdl_entry: dict[str, object] | None = field(default=None, compare=False, hash=False, repr=False)
 
     def __post_init__(self) -> None:
         if not self.artist.strip() or not self.title.strip():
@@ -46,6 +47,14 @@ class DownloadResult:
     """Outcome of a single spotDL download request."""
 
     song: Song
+    success: bool
+    message: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class BatchDownloadResult:
+    """Outcome of one spotDL batch process."""
+
     success: bool
     message: str = ""
 

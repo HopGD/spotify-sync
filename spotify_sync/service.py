@@ -25,7 +25,6 @@ class SyncService:
     def update(
         self,
         on_download_start: Callable[[int], None] | None = None,
-        on_download_result: Callable[[DownloadResult], None] | None = None,
     ) -> SyncReport:
         """Run an update; individual download errors are represented in the report."""
         config = self._repository.load()
@@ -44,7 +43,12 @@ class SyncService:
         report.pending_download_count = len(missing)
         if on_download_start:
             on_download_start(len(missing))
-        results = self._downloader.download(missing, config, on_download_result)
+        batch_result = self._downloader.download(missing, config)
+        downloaded_keys = scan_local_music(config.music_directory)
+        results = [
+            DownloadResult(song, song.key in downloaded_keys, "" if song.key in downloaded_keys else batch_result.message)
+            for song in missing
+        ]
         report.successfully_downloaded_count = sum(result.success for result in results)
         report.failed_download_count = len(results) - report.successfully_downloaded_count
         return report

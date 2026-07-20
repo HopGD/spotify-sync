@@ -67,7 +67,7 @@ def _songs_from_save_data(data: object) -> list[Song]:
         artist = _artist_name(artists)
         if isinstance(title, str) and artist:
             try:
-                songs.append(Song(artist, title))
+                songs.append(Song(artist, title, spotdl_entry=entry))
             except ValueError:
                 continue
     return songs

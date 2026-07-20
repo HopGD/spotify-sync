@@ -80,6 +80,8 @@ Useful commands are `spotify-sync update`, `spotify-sync doctor`,
 
 Track matching uses normalized artist/title metadata (ID3/Vorbis/etc.) and
 falls back to filenames such as `Artist - Title.mp3` when metadata is absent.
+Missing tracks are submitted to spotDL as one prepared batch, so its download
+queue and `threads` setting are shared by the whole synchronization.
 
 ## Español
 
@@ -161,4 +163,6 @@ Los comandos disponibles son `spotify-sync update`, `spotify-sync doctor`,
 
 La comparación de canciones usa primero los metadatos normalizados de
 artista/título (ID3, Vorbis, etc.). Si no existen, usa como respaldo nombres
-del estilo `Artista - Título.mp3`.
+del estilo `Artista - Título.mp3`. Las canciones pendientes se entregan a
+spotDL en un único lote, de modo que su cola y el valor de `threads` se aplican
+a toda la sincronización.
