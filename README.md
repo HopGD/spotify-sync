@@ -42,10 +42,6 @@ Then run:
 spotify-sync update
 ```
 
-`pip install spotify-sync` will only work once a release has been published on
-PyPI. Replace `tu_usuario` in the clone URL with the final GitHub account or
-organization name.
-
 The first run creates `config.json` and `playlists.txt` in the current
 directory. Add one Spotify playlist URL per line to `playlists.txt`; blank
 lines and lines beginning with `#` are ignored.
@@ -126,11 +122,6 @@ Después ejecútalo con:
 ```bash
 spotify-sync update
 ```
-
-`pip install spotify-sync` solo funcionará cuando publiques una versión en
-PyPI. Sustituye `tu_usuario` en la URL de clonación por la cuenta u organización
-final de GitHub.
-
 La primera ejecución crea `config.json` y `playlists.txt` en el directorio
 actual. Añade una URL de playlist por línea en `playlists.txt`; se ignoran las
 líneas vacías y las que empiezan por `#`.
