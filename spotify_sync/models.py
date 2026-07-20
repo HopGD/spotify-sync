@@ -59,6 +59,17 @@ class BatchDownloadResult:
     message: str = ""
 
 
+@dataclass(frozen=True, slots=True)
+class DownloadProgress:
+    """A display-oriented update emitted while spotDL processes a batch."""
+
+    song: str
+    status: str
+    completed: int
+    total: int
+    percentage: float
+
+
 @dataclass(slots=True)
 class SyncReport:
     """Counts collected during one synchronization run."""

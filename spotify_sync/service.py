@@ -9,7 +9,7 @@ from typing import Callable
 
 from .config import ConfigRepository
 from .downloader import SpotdlDownloader
-from .models import AppConfig, DownloadResult, SyncReport
+from .models import AppConfig, DownloadProgress, DownloadResult, SyncReport
 from .playlist import SpotdlPlaylistExporter, collect_unique_songs
 from .scanner import scan_local_music
 
@@ -25,6 +25,7 @@ class SyncService:
     def update(
         self,
         on_download_start: Callable[[int], None] | None = None,
+        on_download_progress: Callable[[DownloadProgress], None] | None = None,
     ) -> SyncReport:
         """Run an update; individual download errors are represented in the report."""
         config = self._repository.load()
@@ -43,7 +44,7 @@ class SyncService:
         report.pending_download_count = len(missing)
         if on_download_start:
             on_download_start(len(missing))
-        batch_result = self._downloader.download(missing, config)
+        batch_result = self._downloader.download(missing, config, on_download_progress)
         downloaded_keys = scan_local_music(config.music_directory)
         results = [
             DownloadResult(song, song.key in downloaded_keys, "" if song.key in downloaded_keys else batch_result.message)

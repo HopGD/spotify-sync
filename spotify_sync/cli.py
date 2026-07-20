@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+from rich.progress import BarColumn, Progress, TaskProgressColumn, TextColumn, TimeRemainingColumn
 from rich.table import Table
 
 from . import __version__
@@ -15,6 +16,7 @@ from .config import ConfigRepository
 from .downloader import SpotdlDownloader
 from .exceptions import ConfigError, PlaylistExportError
 from .logger import create_console, print_sync_summary
+from .models import DownloadProgress
 from .playlist import SpotdlPlaylistExporter
 from .service import SyncService, config_as_dict
 
@@ -40,7 +42,26 @@ def update(project_directory: ProjectDirectory = Path.cwd()) -> None:
         def start_downloads(total: int) -> None:
             console.print(f"[cyan]Descargando {total} canciones en un único lote de spotDL…[/cyan]")
 
-        report = _service(project_directory).update(start_downloads)
+        with Progress(
+            TextColumn("[progress.description]{task.description}"),
+            BarColumn(),
+            TaskProgressColumn(),
+            TimeRemainingColumn(),
+            console=console,
+        ) as progress:
+            task_id = progress.add_task("Esperando descargas…", total=100)
+
+            def update_progress(current: DownloadProgress) -> None:
+                # Kept local to the CLI: the download layer stays independent of Rich.
+                song = f" · {current.song}" if current.song else ""
+                status = _spanish_status(current.status)
+                progress.update(
+                    task_id,
+                    completed=current.percentage,
+                    description=f"{current.completed}/{current.total}{song} — {status}",
+                )
+
+            report = _service(project_directory).update(start_downloads, update_progress)
     except (ConfigError, PlaylistExportError) as error:
         console.print(f"[red]Error:[/red] {error}")
         raise typer.Exit(1) from error
@@ -111,3 +132,17 @@ def main() -> None:
         console = create_console()
         console.print("\n[yellow]Operación cancelada; los temporales se han limpiado.[/yellow]")
         raise typer.Exit(130) from None
+
+
+def _spanish_status(status: str) -> str:
+    """Keep the progress display understandable without changing spotDL itself."""
+    return {
+        "Getting lyrics": "buscando letra",
+        "Searching": "buscando fuente",
+        "Getting download metadata": "preparando descarga",
+        "Downloading": "descargando",
+        "Converting": "convirtiendo",
+        "Embedding metadata": "guardando metadatos",
+        "Error": "error",
+        "Completed": "completada",
+    }.get(status, status)
