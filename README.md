@@ -1,168 +1,211 @@
-# spotify-sync
+# spotify-sync v2
 
-## English
+> Modular CLI to keep a local music folder in sync with **Spotify, CSV, JSON**,
+> using **yt-dlp** (Python API) + an explicit **scoring engine** so the first
+> YouTube hit is never blindly downloaded.
 
-`spotify-sync` keeps a local music directory aligned with Spotify playlists,
-using [spotDL](https://github.com/spotDL/spotify-downloader) as its download
-backend. The filesystem is the source of truth: deleting a local track makes it
-eligible for download on the next update.
+`spotify-sync` keeps a local music folder in sync with one or more **song
+sources** (Spotify playlists, CSV files, JSON files, …). You only need to add
+or remove songs from your source; the tool figures out where to download the
+audio from, picks the best candidate, embeds metadata and cover art and is done.
 
-### Install and configure
+The architecture is intentionally split into four independent engines so that
+each one can be swapped, tested or extended without touching the rest:
 
-Clone the repository and enter its directory:
+```
+MusicSource  →  SearchEngine  →  RankingEngine  →  DownloadEngine
+   (Spotify,       (YouTube,        (VideoScorer,     (yt-dlp today,
+    CSV, JSON…)     etc.)            rules)            anything tomorrow)
+```
+
+- `MusicSource` only returns `Song` objects; nothing else in the program knows
+  where they came from.
+- `SearchEngine` receives a `Song` and returns a list of `VideoCandidate`s.
+- `RankingEngine` scores those candidates and chooses the best one.
+- `DownloadEngine` only knows how to download a chosen `VideoCandidate`.
+
+### Why a rewrite
+
+v1 was slow because it delegated everything to a single `spotdl` process.
+v2 instead:
+
+- calls `yt-dlp`'s **Python API** directly (no spawned subprocess per song),
+- runs the queue with a `ThreadPoolExecutor`,
+- scores candidates with explicit rules so the first YouTube hit is **not**
+  blindly downloaded.
+
+The filesystem is still the source of truth: deleting a local track makes it
+eligible for re-download on the next run.
+
+### Install
 
 ```bash
 git clone https://github.com/tu_usuario/spotify-sync.git
 cd spotify-sync
-```
-
-Install it with `pipx` (recommended for command-line applications on Debian and
-other Linux distributions):
-
-```bash
 pipx install .
-```
-
-Alternatively, install it in the active Python environment:
-
-```bash
-pip install .
-```
-
-For development, use an editable installation instead:
-
-```bash
+# or: pip install .
+# development:
 pipx install --editable .
-# or: pip install -e .
 ```
 
-Then run:
+### Configure
 
-```bash
-spotify-sync update
-```
+The first run creates a `config.json` and a `playlists.txt` next to the
+working directory (override the location with `--project-dir`).
 
-The first run creates `config.json` and `playlists.txt` in the current
-directory. Add one Spotify playlist URL per line to `playlists.txt`; blank
-lines and lines beginning with `#` are ignored.
-
-Edit `config.json` to change the library location and download behaviour:
-
-```json
-{
-  "music_directory": "./Music",
-  "download_format": "mp3",
-  "threads": 4,
-  "overwrite": false
-}
-```
-
-| Setting | What it changes |
-| --- | --- |
-| `music_directory` | The one directory used for both downloading songs and scanning existing songs. It may be relative to `config.json` (for example `./Music`) or absolute (for example `/home/user/Music/Spotify`). |
-| `download_format` | Output format: `mp3`, `flac`, `opus`, `m4a`, or `wav`. |
-| `threads` | Number of spotDL download threads; it must be a positive integer. |
-| `overwrite` | When `true`, permits spotDL to overwrite a matching output file. Usually leave it as `false`. |
-
-To keep the configuration files somewhere other than the directory where you
-run the command, pass that location explicitly:
-
-```bash
-spotify-sync update --project-dir /path/to/spotify-sync-config
-```
-
-This directory contains `config.json`, `playlists.txt`, and the temporary
-`.spotify-sync` folder. The music files themselves are written to the location
-configured by `music_directory`.
-
-Useful commands are `spotify-sync update`, `spotify-sync doctor`,
-`spotify-sync config`, `spotify-sync clean`, and `spotify-sync version`.
-
-Track matching uses normalized artist/title metadata (ID3/Vorbis/etc.) and
-falls back to filenames such as `Artist - Title.mp3` when metadata is absent.
-Missing tracks are submitted to spotDL as one prepared batch, so its download
-queue and `threads` setting are shared by the whole synchronization.
-
-## Español
-
-`spotify-sync` mantiene una carpeta local de música sincronizada con playlists
-de Spotify y usa [spotDL](https://github.com/spotDL/spotify-downloader) como
-motor de descarga. El contenido de la carpeta es la fuente de verdad: si borras
-una canción manualmente, se volverá a descargar en la siguiente actualización.
-
-### Instalación y configuración
-
-Clona el repositorio y entra en su carpeta:
-
-```bash
-git clone https://github.com/tu_usuario/spotify-sync.git
-cd spotify-sync
-```
-
-Instálalo con `pipx` (recomendado para aplicaciones de línea de comandos en
-Debian y otras distribuciones Linux):
-
-```bash
-pipx install .
-```
-
-Como alternativa, puedes instalarlo en el entorno Python activo:
-
-```bash
-pip install .
-```
-
-Para desarrollar el proyecto, usa una instalación editable:
-
-```bash
-pipx install --editable .
-# o bien: pip install -e .
-```
-
-Después ejecútalo con:
-
-```bash
-spotify-sync update
-```
-La primera ejecución crea `config.json` y `playlists.txt` en el directorio
-actual. Añade una URL de playlist por línea en `playlists.txt`; se ignoran las
-líneas vacías y las que empiezan por `#`.
-
-Para cambiar rutas, carpetas o el comportamiento de descarga, edita
 `config.json`:
 
 ```json
 {
   "music_directory": "./Music",
   "download_format": "mp3",
-  "threads": 4,
-  "overwrite": false
+  "workers": 8,
+  "max_search_results": 10,
+  "minimum_score": 70,
+  "overwrite": false,
+  "spotify": {
+    "client_id": "",
+    "client_secret": ""
+  }
 }
 ```
 
-| Variable | Qué modifica |
+| Setting | Effect |
 | --- | --- |
-| `music_directory` | Es la única carpeta usada tanto para descargar canciones como para escanear las ya existentes. Puede ser relativa a `config.json` (por ejemplo `./Music`) o absoluta (por ejemplo `/home/usuario/Música/Spotify`). |
-| `download_format` | Formato de salida: `mp3`, `flac`, `opus`, `m4a` o `wav`. |
-| `threads` | Número de hilos de descarga de spotDL; debe ser un entero positivo. |
-| `overwrite` | Si es `true`, permite a spotDL sobrescribir un archivo de salida coincidente. Normalmente conviene dejarlo en `false`. |
+| `music_directory` | Folder where songs are stored and scanned. Relative paths are resolved against the config file. |
+| `download_format` | `mp3`, `flac`, `opus`, `m4a`, `wav`. |
+| `workers` | Number of parallel downloads (`yt-dlp` workers). |
+| `max_search_results` | Candidates per song, fed into the ranker. |
+| `minimum_score` | Drop candidates below this score. |
+| `overwrite` | Re-download even if the song already exists locally. |
+| `spotify.client_id` / `client_secret` | Credentials for the Spotify Web API (Client Credentials flow, public playlists only). |
 
-Si quieres guardar `config.json` y `playlists.txt` en otra ubicación distinta
-del directorio desde el que ejecutas el comando, indícala así:
+`playlists.txt` is one Spotify playlist URL per line. Lines beginning with
+`#` are ignored.
+
+### Usage
 
 ```bash
-spotify-sync update --project-dir /ruta/a/la-configuracion
+spotify-sync update              # sync everything that is missing
+spotify-sync doctor              # check Python, yt-dlp, ffmpeg, internet, Spotify…
+spotify-sync clean               # remove temporary files (.spotify-sync)
+spotify-sync search "Muse Hysteria"   # see candidates and scores for a single song
+spotify-sync config              # show validated configuration
+spotify-sync stats               # summary of the local library
+spotify-sync version             # show the installed version
 ```
 
-En ese directorio estarán `config.json`, `playlists.txt` y la carpeta temporal
-`.spotify-sync`. Las canciones se guardarán en la ruta indicada por
-`music_directory`.
+### Tests
 
-Los comandos disponibles son `spotify-sync update`, `spotify-sync doctor`,
-`spotify-sync config`, `spotify-sync clean` y `spotify-sync version`.
+```bash
+pipx install pytest
+pytest
+```
 
-La comparación de canciones usa primero los metadatos normalizados de
-artista/título (ID3, Vorbis, etc.). Si no existen, usa como respaldo nombres
-del estilo `Artista - Título.mp3`. Las canciones pendientes se entregan a
-spotDL en un único lote, de modo que su cola y el valor de `threads` se aplican
-a toda la sincronización.
+Tests cover normalisation, ranking, comparison, library scanning and the
+pipeline glue.
+
+---
+
+## Español
+
+> CLI modular para mantener una carpeta local de música sincronizada con
+> **Spotify, CSV, JSON**, usando la **API de Python de yt-dlp** y un
+> **puntuador** explícito para no descargar a ciegas el primer resultado de
+> YouTube.
+
+`spotify-sync` mantiene una carpeta local de música sincronizada con una o
+varias **fuentes de canciones** (playlists de Spotify, CSV, JSON…). Tú solo
+añades o quitas canciones de tus fuentes; la herramienta se encarga de buscar
+el audio, puntuar candidatos, escribir metadatos y portada.
+
+La arquitectura se divide en cuatro motores independientes para que cada uno
+pueda sustituirse, probarse o ampliarse sin tocar el resto:
+
+```
+FuenteDeCanciones → Buscador → Puntuador → Descargador
+   (Spotify,        (YouTube,    (Reglas,     (yt-dlp hoy,
+    CSV, JSON…)      etc.)        Scoring)     cualquier cosa mañana)
+```
+
+### Por qué una reescritura
+
+v1 era lenta porque delegaba todo en un único proceso de `spotdl`.
+v2, en cambio:
+
+- llama a la **API de Python** de `yt-dlp` directamente (no se lanza un
+  subproceso por canción),
+- ejecuta la cola con un `ThreadPoolExecutor`,
+- puntúa los candidatos con reglas explícitas para no descargar
+  ciegamente el primer resultado de YouTube.
+
+El sistema de archivos sigue siendo la fuente de verdad: si borras una canción
+local, vuelve a descargarse en la siguiente ejecución.
+
+### Instalación
+
+```bash
+git clone https://github.com/tu_usuario/spotify-sync.git
+cd spotify-sync
+pipx install .
+# o bien: pip install .
+# desarrollo:
+pipx install --editable .
+```
+
+### Configuración
+
+La primera ejecución crea `config.json` y `playlists.txt` en el directorio
+actual (puedes cambiarlo con `--project-dir`).
+
+`config.json`:
+
+```json
+{
+  "music_directory": "./Music",
+  "download_format": "mp3",
+  "workers": 8,
+  "max_search_results": 10,
+  "minimum_score": 70,
+  "overwrite": false,
+  "spotify": {
+    "client_id": "",
+    "client_secret": ""
+  }
+}
+```
+
+| Variable | Efecto |
+| --- | --- |
+| `music_directory` | Carpeta donde se guardan y escanean las canciones. Las rutas relativas se resuelven contra el archivo de configuración. |
+| `download_format` | `mp3`, `flac`, `opus`, `m4a`, `wav`. |
+| `workers` | Número de descargas en paralelo (workers de `yt-dlp`). |
+| `max_search_results` | Candidatos por canción antes de puntuar. |
+| `minimum_score` | Descarta candidatos con puntuación inferior. |
+| `overwrite` | Re-descargar aunque la canción exista ya en local. |
+| `spotify.client_id` / `client_secret` | Credenciales para la Web API de Spotify (Client Credentials, solo listas públicas). |
+
+`playlists.txt` contiene una URL de playlist de Spotify por línea. Las líneas
+que empiezan por `#` se ignoran.
+
+### Uso
+
+```bash
+spotify-sync update              # sincroniza lo que falte
+spotify-sync doctor              # comprueba Python, yt-dlp, ffmpeg, internet, Spotify…
+spotify-sync clean               # borra temporales (.spotify-sync)
+spotify-sync search "Muse Hysteria"   # muestra candidatos y puntuaciones
+spotify-sync config              # muestra la configuración validada
+spotify-sync stats               # resumen de la biblioteca local
+spotify-sync version             # versión instalada
+```
+
+### Tests
+
+```bash
+pipx install pytest
+pytest
+```
+
+Los tests cubren normalización, ranking, comparación, escaneo de biblioteca y
+la orquestación del pipeline.

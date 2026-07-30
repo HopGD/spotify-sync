@@ -1,14 +1,31 @@
 __pycache__/
 *.py[cod]
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
+*.egg-info/
+.eggs/
 build/
 dist/
-*.egg-info/
+*.spec
 
-# Local user state and downloaded music
+.venv/
+venv/
+.env
+.envrc
+
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+spotify-sync-config/
 config.json
 playlists.txt
-Music/
+.sources/
 .spotify-sync/
+Music/
+
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
